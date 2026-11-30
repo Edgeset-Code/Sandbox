@@ -190,9 +190,12 @@ async function ensureScan() {
     $('#startBtn').hidden = true;
     return true;
   } catch (e) {
-    setStatus(e.name === 'NotAllowedError' ? 'NFC permission is blocked. Allow NFC for this site in Chrome (tap the icon left of the address), then try again.'
-      : e.name === 'NotSupportedError' ? 'NFC is off or missing. Turn on NFC in Android settings, then try again.'
-      : 'Could not start NFC: ' + e.message);
+    const msg = e.name === 'NotAllowedError' ? 'NFC permission is blocked. In Chrome, tap the icon left of the address, then Permissions, and allow NFC devices. Then try again.'
+      : e.name === 'NotSupportedError' ? 'This device or browser has no usable NFC. Check that NFC is on in Android settings and that you are in Chrome.'
+      : e.name === 'NotReadableError' ? 'NFC is turned off. Turn on NFC in Android settings (search Settings for "NFC"), then try again.'
+      : 'Could not start NFC: ' + (e.message || e.name);
+    setStatus(msg); toast(msg + ' [' + e.name + ']', 12000);
+    reader = null;
     return false;
   }
 }
@@ -252,7 +255,7 @@ function onReading(ev) {
 
 function captureTag() {
   return new Promise(async res => {
-    if (!await ensureScan()) { toast('Scanning is not available.'); return res(null); }
+    if (!await ensureScan()) return res(null);
     const c = openModal(`<h2>Hold a tag to the tablet</h2><p>Hold it flat against the back of the tablet until it's picked up. The NFC spot is usually near the middle or top.</p>
       <div class="pulse sm"></div><div class="row end"><button class="ghost" id="cCancel">Cancel</button></div>`);
     nfcMode = 'capture';
