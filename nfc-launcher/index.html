@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>NFC Launcher</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--bg:#0f1115;--panel:#181b22;--line:#2a2f3a;--text:#eef1f6;--muted:#9aa3b2;--accent:#3d8bfd;--danger:#e5484d;--ok:#30a46c;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+  button{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:12px;padding:12px 18px;min-height:48px;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  button.danger{background:var(--danger)}
+  button:active{transform:scale(.98)}
+  input,select{font:inherit;color:var(--text);background:#0c0e12;border:1px solid var(--line);border-radius:10px;padding:11px 12px;width:100%;min-height:48px}
+  input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;accent-color:var(--accent);flex:none}
+  label{display:block;margin:12px 0;color:var(--muted);font-size:15px}
+  label>input,label>select{margin-top:6px}
+  label.chk{display:flex;gap:12px;align-items:flex-start;color:var(--text)}
+  label.inline{display:flex;gap:10px;align-items:center;color:var(--text)}
+  label.inline input{width:110px;margin:0}
+  h2{margin:0 0 8px;font-size:24px} h3{margin:28px 0 6px;font-size:18px}
+  .muted{color:var(--muted)} .small{font-size:14px} .tiny{font-size:12px} .mono{font-family:ui-monospace,Menlo,monospace}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0} .row.end{justify-content:flex-end} .grow{flex:1;min-width:0}
+  .warn{background:#2b2210;border:1px solid #5c4515;border-radius:12px;padding:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+
+  /* Start screen */
+  #home{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px}
+  .center{text-align:center;max-width:900px;width:100%}
+  #home h1{font-size:clamp(36px,6vw,64px);margin:18px 0 6px;font-weight:700}
+  #status{font-size:19px;max-width:640px;margin:0 auto 24px}
+  .big{font-size:22px;padding:18px 34px;border-radius:16px}
+  .gear{position:fixed;top:14px;right:14px;background:transparent;border:0;font-size:26px;opacity:.35;min-height:0;padding:10px}
+  .pulse{width:140px;height:140px;margin:0 auto;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#1d2a44 0,#141924 70%)}
+  .pulse svg{width:76px;height:76px}
+  body.scanning .pulse{animation:pulse 2.2s ease-in-out infinite}
+  .pulse.sm{width:90px;height:90px;margin:18px auto;animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(61,139,253,.45)}50%{box-shadow:0 0 0 26px rgba(61,139,253,0)}}
+  .shortcuts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:34px}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 18px;min-height:44px;font-size:16px}
+
+  /* Player */
+  #player{position:fixed;inset:0;background:#000;z-index:20}
+  #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage video,#stage img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;background:#000}
+  #stage iframe{width:100%;height:100%;border:0;background:#fff}
+  #pcontrols{position:absolute;left:0;right:0;top:0;display:flex;gap:10px;align-items:center;padding:12px 14px;background:linear-gradient(#000c,#0000);opacity:0;transition:opacity .25s;pointer-events:none}
+  #pcontrols.show{opacity:1;pointer-events:auto}
+  #pTitle{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000}
+  .pbtn{background:#0009;border:1px solid #fff3;min-width:48px}
+
+  /* Manage */
+  #manage{position:fixed;inset:0;background:var(--bg);z-index:30;overflow:auto;padding:0 20px 60px}
+  .mhead{position:sticky;top:0;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);z-index:1}
+  .tabs{display:flex;gap:6px}
+  .tabs button{background:transparent;color:var(--muted);border-radius:10px}
+  .tabs button.on{background:var(--panel);color:var(--text)}
+  .tab{max-width:860px;margin:0 auto;padding-top:12px}
+  .list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+  .item{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .item b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .mono{overflow:hidden;text-overflow:ellipsis}
+  .thumb{width:64px;height:48px;border-radius:8px;background:#0c0e12 center/cover no-repeat;display:grid;place-items:center;font-size:22px;flex:none}
+
+  /* Dialog */
+  #modal{position:fixed;inset:0;background:#000a;z-index:40;display:flex;align-items:center;justify-content:center;padding:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(640px,100%);max-height:92vh;overflow:auto}
+  .seg{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+  .seg label{margin:0;display:flex;gap:10px;align-items:center;color:var(--text);background:#0c0e12;border:1px solid var(--line);border-radius:12px;padding:10px 14px;flex:1}
+  .picks{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto}
+  .pick{display:flex;gap:12px;align-items:center;margin:0;color:var(--text);background:#0c0e12;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .pick span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ord{font-style:normal;color:var(--accent);font-weight:700;min-width:20px;text-align:right}
+
+  #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#252a35;border:1px solid var(--line);color:var(--text);padding:14px 20px;border-radius:14px;z-index:50;max-width:90vw;box-shadow:0 8px 30px #0008}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div id="home">
+  <button id="gear" class="gear" aria-label="Manage tags and content">⚙</button>
+  <main class="center">
+    <div class="pulse" id="pulse" aria-hidden="true">
+      <svg viewBox="0 0 64 64" fill="none" stroke="#7fb0ff" stroke-width="4" stroke-linecap="round">
+        <path d="M22 20c4 3.5 6 7.5 6 12s-2 8.5-6 12"/><path d="M31 14c6 5 9 11 9 18s-3 13-9 18"/><path d="M40 8c8 6.5 12 14.5 12 24s-4 17.5-12 24"/><circle cx="14" cy="32" r="3" fill="#7fb0ff" stroke="none"/>
+      </svg>
+    </div>
+    <h1 id="homeTitle">Tap a tag</h1>
+    <p id="status" class="muted">Press start, then hold a tag to the back of the tablet.</p>
+    <button id="startBtn" class="big">Start scanning</button>
+    <div id="shortcuts" class="shortcuts"></div>
+  </main>
+</div>
+
+<div id="player" hidden>
+  <div id="stage"></div>
+  <div id="pcontrols">
+    <button id="pClose" class="pbtn" aria-label="Close">✕</button>
+    <div id="pTitle"></div>
+    <button id="pSound" class="pbtn" hidden>🔊 Tap for sound</button>
+    <button id="pOpen" class="pbtn" hidden>Open page</button>
+    <button id="pPrev" class="pbtn" aria-label="Previous">‹</button>
+    <button id="pNext" class="pbtn" aria-label="Next">›</button>
+  </div>
+</div>
+
+<div id="manage" hidden>
+  <header class="mhead">
+    <nav class="tabs">
+      <button data-tab="tags" class="on">Tags</button>
+      <button data-tab="library">Library</button>
+      <button data-tab="settings">Settings</button>
+    </nav>
+    <button id="mClose" class="ghost">Done</button>
+  </header>
+  <section id="tab-tags" class="tab"></section>
+  <section id="tab-library" class="tab" hidden></section>
+  <section id="tab-settings" class="tab" hidden></section>
+</div>
+
+<div id="modal" hidden><div class="card" id="modalCard"></div></div>
+<div id="toast" hidden></div>
+<input type="file" id="filePick" accept="video/*,image/*" multiple hidden>
+<input type="file" id="jsonPick" accept="application/json,.json" hidden>
+
+<script>
+'use strict';
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const normKey = k => String(k || '').trim().toUpperCase();
+const fmt = b => { if (!b && b !== 0) return ''; const u = ['B','KB','MB','GB','TB']; let i = 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return (i ? b.toFixed(1) : b) + ' ' + u[i]; };
+const VIDEO_RE = /\.(mp4|m4v|webm|mov|ogv|m3u8)(\?|#|$)/i;
+const IMAGE_RE = /\.(jpe?g|png|gif|webp|avif|bmp|svg)(\?|#|$)/i;
+const hasNFC = 'NDEFReader' in window;
+
+/* ---------- saved state ---------- */
+const S = {
+  tags: load('nl.tags', {}),        // tagId -> {label, kind:'files'|'link', files:[mediaId], url, type, loop, imageSec}
+  media: load('nl.media', []),      // [{id, name, type:'video'|'image', size, added}]  (file data lives in IndexedDB)
+  settings: Object.assign({manifestUrl:'', pin:'', imageSec:8, returnHome:true, fullscreen:true, wakeLock:true, showShortcuts:true}, load('nl.settings', {})),
+  remote: load('nl.remote', {tags:{}, fetched:0, url:'', error:''}),
+};
+const save = k => { try { localStorage.setItem('nl.' + k, JSON.stringify(S[k])); } catch (e) { toast('Could not save: ' + e.message); } };
+
+/* ---------- file storage (IndexedDB) ---------- */
+const db = (() => {
+  let p;
+  const open = () => p ||= new Promise((res, rej) => {
+    const r = indexedDB.open('nfc-launcher', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('media', {keyPath: 'id'});
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => {
+    const t = d.transaction('media', mode); const out = fn(t.objectStore('media'));
+    t.oncomplete = () => res(out instanceof IDBRequest ? out.result : undefined);
+    t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('Storage full or blocked'));
+  }); };
+  return { put: item => tx('readwrite', s => { s.put(item); }), get: id => tx('readonly', s => s.get(id)), del: id => tx('readwrite', s => { s.delete(id); }) };
+})();
+
+/* ---------- small UI bits ---------- */
+let toastT;
+function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); }
+function setStatus(msg) { $('#status').textContent = msg; }
+function openModal(html) { $('#modalCard').innerHTML = html; $('#modal').hidden = false; return $('#modalCard'); }
+function closeModal() { $('#modal').hidden = true; $('#modalCard').innerHTML = ''; if (nfcMode === 'capture') { nfcMode = 'play'; captureCb = null; } }
+const appUrl = () => location.origin + location.pathname;
+
+/* ---------- NFC ---------- */
+let reader = null, scanning = false, nfcMode = 'play', captureCb = null, lastKey = '', lastAt = 0;
+
+async function ensureScan() {
+  if (scanning) return true;
+  if (!hasNFC) { setStatus("NFC isn't available here. Open this page in Chrome on an Android tablet, from an https:// address."); return false; }
+  try {
+    reader = new NDEFReader();
+    reader.addEventListener('reading', onReading);
+    reader.addEventListener('readingerror', () => toast("Couldn't read that tag. Hold it still and try again."));
+    await reader.scan();
+    scanning = true; document.body.classList.add('scanning');
+    setStatus('Ready. Hold a tag to the back of the tablet.');
+    $('#startBtn').hidden = true;
+    return true;
+  } catch (e) {
+    setStatus(e.name === 'NotAllowedError' ? 'NFC permission is blocked. Allow NFC for this site in Chrome (tap the icon left of the address), then try again.'
+      : e.name === 'NotSupportedError' ? 'NFC is off or missing. Turn on NFC in Android settings, then try again.'
+      : 'Could not start NFC: ' + e.message);
+    return false;
+  }
+}
+
+function parseTag(ev) {
+  const serial = normKey(ev.serialNumber);
+  let embedded = '';
+  for (const r of (ev.message && ev.message.records) || []) {
+    try {
+      if (r.recordType === 'url' || r.recordType === 'absolute-url') {
+        const u = new TextDecoder().decode(r.data);
+        const m = u.match(/[#?&]tag=([^&#]+)/); if (m) embedded = normKey(decodeURIComponent(m[1]));
+      } else if (r.recordType === 'text') {
+        const t = new TextDecoder(r.encoding || 'utf-8').decode(r.data);
+        const m = t.match(/^nl:(.+)$/i); if (m) embedded = normKey(m[1]);
+      }
+    } catch {}
+  }
+  return {serial, embedded};
+}
+
+function findTag(info) {
+  for (const k of [info.embedded, info.serial]) {
+    if (!k) continue;
+    if (S.tags[k]) return {key: k, def: S.tags[k], from: 'local'};
+    if (S.remote.tags[k]) return {key: k, def: S.remote.tags[k], from: 'server'};
+  }
+  return null;
+}
+
+function onReading(ev) {
+  const info = parseTag(ev);
+  const id = info.embedded || info.serial;
+  if (!id) { toast("This tag has no ID that can be read."); return; }
+  if (nfcMode === 'capture' && captureCb) { const cb = captureCb; captureCb = null; nfcMode = 'play'; cb(info); return; }
+  if (nfcMode === 'write') return;
+  const now = Date.now();
+  if (id === lastKey && now - lastAt < 2500) return;   // ignore accidental double reads
+  lastKey = id; lastAt = now;
+
+  if (!$('#manage').hidden) {                           // in Manage: tapping a tag opens it for setup/editing
+    if (!$('#modal').hidden) return;
+    const key = info.embedded && S.tags[info.embedded] ? info.embedded : (info.serial || info.embedded);
+    editTag(key); return;
+  }
+  if (!$('#modal').hidden) return;
+  const hit = findTag(info);
+  if (hit) launch(hit.key, hit.def, hit.from);
+  else if (S.settings.pin) toast("This tag isn't set up yet.");
+  else {
+    const c = openModal(`<h2>New tag</h2><p>This tag isn't set up yet.</p><p class="muted tiny mono">${esc(id)}</p>
+      <div class="row end"><button class="ghost" id="uNo">Ignore</button><button id="uYes">Set it up</button></div>`);
+    c.querySelector('#uNo').onclick = closeModal;
+    c.querySelector('#uYes').onclick = () => { closeModal(); $('#manage').hidden = false; curTab = 'tags'; renderTab(); editTag(id); };
+  }
+}
+
+function captureTag() {
+  return new Promise(async res => {
+    if (!await ensureScan()) { toast('Scanning is not available.'); return res(null); }
+    const c = openModal(`<h2>Hold a tag to the tablet</h2><p>Hold it flat against the back of the tablet until it's picked up. The NFC spot is usually near the middle or top.</p>
+      <div class="pulse sm"></div><div class="row end"><button class="ghost" id="cCancel">Cancel</button></div>`);
+    nfcMode = 'capture';
+    captureCb = info => { closeModal(); res(info); };
+    c.querySelector('#cCancel').onclick = () => { closeModal(); res(null); };
+  });
+}
+
+async function writeTagLink(key) {
+  if (!await ensureScan()) return;
+  const url = appUrl() + '#tag=' + encodeURIComponent(key);
+  const ctrl = new AbortController();
+  const c = openModal(`<h2>Write link to tag</h2><p>Hold the tag to the back of the tablet and keep it there until you see "Done".</p>
+    <div class="pulse sm"></div><p class="muted tiny mono">${esc(url)}</p><div class="row end"><button class="ghost" id="wCancel">Cancel</button></div>`);
+  c.querySelector('#wCancel').onclick = () => ctrl.abort();
+  nfcMode = 'write';
+  try { await reader.write({records: [{recordType: 'url', data: url}]}, {overwrite: true, signal: ctrl.signal}); toast('Done. Link written to the tag.'); }
+  catch (e) { if (e.name !== 'AbortError') toast('Write failed: ' + (e.message || e.name) + '. Some tags are locked and can only be read.', 6000); }
+  finally { nfcMode = 'play'; lastKey = normKey(key); lastAt = Date.now(); closeModal(); }
+}
+
+/* ---------- player ---------- */
+function guessType(url) { if (/youtu\.?be/i.test(url)) return 'youtube'; if (VIDEO_RE.test(url)) return 'video'; if (IMAGE_RE.test(url)) return 'image'; return 'page'; }
+function ytEmbed(url) {
+  try { const u = new URL(url);
+    const id = u.hostname.includes('youtu.be') ? u.pathname.slice(1) : (u.searchParams.get('v') || (u.pathname.match(/\/(embed|shorts|live)\/([^/?]+)/) || [])[2]);
+    return id ? `https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0` : url;
+  } catch { return url; }
+}
+
+async function toPlaylist(def, from) {
+  const list = [];
+  if (from === 'local' && def.kind === 'files') {
+    for (const id of def.files || []) {
+      const rec = await db.get(id).catch(() => null);
+      if (rec && rec.blob) { const meta = S.media.find(m => m.id === id) || {}; list.push({type: meta.type || (rec.blob.type.startsWith('image') ? 'image' : 'video'), src: URL.createObjectURL(rec.blob), revoke: true}); }
+    }
+    return list;
+  }
+  const base = from === 'server' ? (S.remote.url || location.href) : location.href;
+  const items = def.kind === 'link' ? [{type: def.type, src: def.url}] : (Array.isArray(def.items) ? def.items : [{type: def.type, src: def.src || def.url}]);
+  for (const it of items) {
+    if (!it || !it.src) continue;
+    let src; try { src = new URL(it.src, base).href; } catch { continue; }
+    let type = (!it.type || it.type === 'auto') ? guessType(src) : it.type;
+    if (type === 'photo') type = 'image';
+    if (type === 'youtube') { src = ytEmbed(src); type = 'page'; }
+    list.push({type, src});
+  }
+  return list;
+}
+
+let P = null, launchSeq = 0, ctlT;
+async function launch(key, def, from) {
+  const seq = ++launchSeq;
+  const list = await toPlaylist(def, from);
+  if (seq !== launchSeq) { list.forEach(i => i.revoke && URL.revokeObjectURL(i.src)); return; }
+  if (!list.length) { toast(from === 'local' && def.kind === 'files' ? 'The files for this tag are missing. Add them again in Library.' : 'Nothing to play for this tag.'); return; }
+  if (list[0].type === 'open') { location.assign(list[0].src); return; }
+  closePlayer();
+  P = {key, list, i: 0, loop: !!def.loop, imageSec: Number(def.imageSec) || Number(S.settings.imageSec) || 8, timer: null};
+  $('#player').hidden = false;
+  $('#pTitle').textContent = def.label || def.title || '';
+  $('#pPrev').hidden = $('#pNext').hidden = list.length < 2;
+  if (!(history.state && history.state.player)) history.pushState({player: 1}, '');
+  showItem();
+}
+
+function showItem() {
+  clearTimeout(P.timer);
+  const st = $('#stage'); st.innerHTML = ''; $('#pSound').hidden = true; $('#pOpen').hidden = true;
+  const it = P.list[P.i], single = P.list.length === 1;
+  if (it.type === 'video') {
+    const v = document.createElement('video');
+    v.src = it.src; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+    if (single && P.loop) v.loop = true;
+    v.onended = next;
+    v.onerror = () => { toast("Couldn't play that video. The format may not be supported."); P.timer = setTimeout(next, 2000); };
+    st.appendChild(v);
+    v.play().catch(() => { v.muted = true; v.play().catch(() => {}); $('#pSound').hidden = false; showControls(true); });
+    $('#pSound').onclick = () => { v.muted = false; v.play(); $('#pSound').hidden = true; showControls(); };
+    showControls();
+  } else if (it.type === 'image') {
+    const img = new Image(); img.src = it.src; img.alt = '';
+    img.onerror = () => toast("Couldn't load that photo.");
+    st.appendChild(img);
+    if (!(single && P.loop)) P.timer = setTimeout(next, P.imageSec * 1000);
+    showControls();
+  } else {
+    const f = document.createElement('iframe');
+    f.src = it.src; f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture'; f.allowFullscreen = true;
+    st.appendChild(f);
+    $('#pOpen').hidden = false; $('#pOpen').onclick = () => location.assign(it.src);
+    showControls(true);   // pages swallow taps, so keep the bar visible
+  }
+}
+function next() { if (!P) return; if (P.i < P.list.length - 1) { P.i++; showItem(); } else if (P.loop) { P.i = 0; showItem(); } else if (S.settings.returnHome) userClose(); }
+function prev() { if (!P) return; P.i = (P.i - 1 + P.list.length) % P.list.length; showItem(); }
+function closePlayer() {
+  if (P) { clearTimeout(P.timer); $('#stage').innerHTML = ''; P.list.forEach(i => i.revoke && URL.revokeObjectURL(i.src)); P = null; }
+  $('#player').hidden = true;
+}
+function userClose() { if (history.state && history.state.player) history.back(); else closePlayer(); }
+function showControls(stay) { const c = $('#pcontrols'); c.classList.add('show'); clearTimeout(ctlT); if (!stay) ctlT = setTimeout(() => c.classList.remove('show'), 3000); }
+$('#stage').addEventListener('click', () => showControls());
+$('#pClose').onclick = userClose; $('#pNext').onclick = next; $('#pPrev').onclick = prev;
+window.addEventListener('popstate', () => { if (P) closePlayer(); else if (!$('#modal').hidden) closeModal(); });
+
+/* ---------- content from your server ---------- */
+async function refreshRemote(force) {
+  const url = (S.settings.manifestUrl || '').trim();
+  if (!url) { if (S.remote.url) { S.remote = {tags: {}, fetched: 0, url: '', error: ''}; save('remote'); renderShortcuts(); } return; }
+  if (!force && S.remote.url === url && Date.now() - S.remote.fetched < 60000) return;
+  try {
+    const r = await fetch(url, {cache: 'no-store'});
+    if (!r.ok) throw new Error('server said ' + r.status);
+    const j = await r.json(); const src = j.tags || j; const tags = {};
+    for (const [k, v] of Object.entries(src)) if (v && typeof v === 'object') tags[normKey(k)] = v;
+    S.remote = {tags, fetched: Date.now(), url: r.url || url, error: ''};
+  } catch (e) {
+    if (S.remote.url && S.remote.url !== url) S.remote.tags = {};
+    S.remote.error = e.message || 'could not load'; S.remote.url = S.remote.url || url;
+  }
+  save('remote'); renderShortcuts();
+  if (!$('#manage').hidden) renderTab();
+}
+function remoteStatus() {
+  const r = S.remote; if (!S.settings.manifestUrl) return 'Not set.';
+  const n = Object.keys(r.tags || {}).length;
+  return (r.error ? `Last check failed (${r.error}). ` : '') + (r.fetched ? `${n} tag${n === 1 ? '' : 's'} loaded, updated ${new Date(r.fetched).toLocaleTimeString()}.` : '');
+}
+setInterval(() => refreshRemote(true), 5 * 60 * 1000);
+
+/* ---------- start screen ---------- */
+function renderShortcuts() {
+  const el = $('#shortcuts');
+  if (!S.settings.showShortcuts) { el.innerHTML = ''; return; }
+  const all = [...Object.entries(S.tags).map(([k, d]) => [k, d, 'local']),
+               ...Object.entries(S.remote.tags || {}).filter(([k]) => !S.tags[k]).map(([k, d]) => [k, d, 'server'])];
+  el.innerHTML = all.map(([k, d, f]) => `<button class="chip" data-k="${esc(k)}" data-f="${f}">${esc(d.label || d.title || k)}</button>`).join('');
+}
+$('#shortcuts').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; const k = b.dataset.k; const def = b.dataset.f === 'local' ? S.tags[k] : S.remote.tags[k]; if (def) launch(k, def, b.dataset.f); };
+
+let wake = null;
+async function keepAwake() { if (!S.settings.wakeLock || !('wakeLock' in navigator) || wake) return; try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+function goFull() { if (S.settings.fullscreen && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
+$('#home').addEventListener('pointerdown', goFull);
+$('#startBtn').onclick = async () => { goFull(); keepAwake(); await ensureScan(); refreshRemote(); };
+
+/* ---------- PIN ---------- */
+function requirePin() {
+  return new Promise(res => {
+    if (!S.settings.pin) return res(true);
+    const c = openModal(`<h2>Enter PIN</h2><input id="pinIn" type="password" inputmode="numeric" autocomplete="off">
+      <div class="row end"><button class="ghost" id="pinNo">Cancel</button><button id="pinOk">OK</button></div>`);
+    const inp = c.querySelector('#pinIn'); inp.focus();
+    const ok = () => { const good = inp.value === S.settings.pin; closeModal(); if (!good) toast('Wrong PIN.'); res(good); };
+    c.querySelector('#pinOk').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
+    c.querySelector('#pinNo').onclick = () => { closeModal(); res(false); };
+  });
+}
+
+/* ---------- Manage ---------- */
+let curTab = 'tags', thumbUrls = [];
+$('#gear').onclick = async () => { if (!await requirePin()) return; closePlayer(); $('#manage').hidden = false; renderTab(); };
+$('#mClose').onclick = () => { $('#manage').hidden = true; renderShortcuts(); };
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { curTab = b.dataset.tab; renderTab(); });
+function renderTab() {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === curTab));
+  ['tags', 'library', 'settings'].forEach(t => $('#tab-' + t).hidden = t !== curTab);
+  ({tags: renderTags, library: renderLibrary, settings: renderSettings})[curTab]();
+}
+
+function describe(def, from) {
+  if (from === 'server') { if (Array.isArray(def.items)) return `${def.items.length} items, from your server`; const t = def.type || guessType(def.src || ''); return `${t === 'image' ? 'Photo' : t === 'video' ? 'Video' : 'Web page'}, from your server`; }
+  if (def.kind === 'files') { const n = (def.files || []).length; const miss = (def.files || []).filter(id => !S.media.some(m => m.id === id)).length; return `${n} file${n === 1 ? '' : 's'} on this tablet` + (miss ? ` (${miss} missing)` : ''); }
+  return 'Link: ' + def.url;
+}
+
+function renderTags() {
+  const el = $('#tab-tags');
+  const local = Object.entries(S.tags).sort((a, b) => (a[1].label || '').localeCompare(b[1].label || ''));
+  const remote = Object.entries(S.remote.tags || {}).filter(([k]) => !S.tags[k]);
+  const row = (k, d, from) => `<div class="item"><div class="grow"><b>${esc(d.label || d.title || 'Untitled')}</b>
+      <div class="muted small">${esc(describe(d, from))}</div><div class="muted tiny mono">${esc(k)}</div></div>
+      <button class="ghost" data-act="play" data-k="${esc(k)}" data-f="${from}">Play</button>
+      ${from === 'local' ? `<button class="ghost" data-act="edit" data-k="${esc(k)}">Edit</button>` : ''}</div>`;
+  el.innerHTML = `
+    ${scanning ? '' : `<p class="warn">Scanning is off. ${hasNFC ? '<button class="ghost" data-act="scan">Turn on scanning</button>' : "This browser can't read NFC tags."}</p>`}
+    <div class="row"><button data-act="add">+ Add a tag</button><span class="muted small grow">Or just tap any tag to the tablet while this screen is open.</span></div>
+    <div class="list">${local.length ? local.map(([k, d]) => row(k, d, 'local')).join('') : '<p class="muted">No tags set up yet.</p>'}</div>
+    ${remote.length ? `<h3>From your server</h3><p class="muted small">These come from your content list. Edit them on the server.</p><div class="list">${remote.map(([k, d]) => row(k, d, 'server')).join('')}</div>` : ''}`;
+  el.onclick = async e => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const a = b.dataset.act, k = b.dataset.k;
+    if (a === 'scan') { await ensureScan(); renderTags(); }
+    if (a === 'add') { const info = await captureTag(); if (info) editTag(info.embedded && S.tags[info.embedded] ? info.embedded : (info.serial || info.embedded)); }
+    if (a === 'edit') editTag(k);
+    if (a === 'play') { const def = b.dataset.f === 'local' ? S.tags[k] : S.remote.tags[k]; $('#manage').hidden = true; launch(k, def, b.dataset.f); }
+  };
+}
+
+function editTag(key) {
+  if (!key) { toast("Couldn't read an ID from that tag."); return; }
+  const existing = S.tags[key];
+  const d = existing ? JSON.parse(JSON.stringify(existing)) : {label: '', kind: S.media.length ? 'files' : 'link', files: [], url: '', type: 'auto', loop: false, imageSec: ''};
+  const types = [['auto', 'Work it out from the address'], ['video', 'Video file (.mp4 etc.)'], ['image', 'Photo'], ['page', 'Web page, shown inside this app'], ['youtube', 'YouTube video'], ['open', 'Web page, opened in the browser']];
+  const c = openModal(`
+    <h2>${existing ? 'Edit tag' : 'New tag'}</h2>
+    <p class="muted tiny mono">Tag ID: ${esc(key)}</p>
+    <label>Name<input id="fLabel" value="${esc(d.label)}" placeholder="e.g. Lobby welcome video"></label>
+    <div class="seg">
+      <label><input type="radio" name="kind" value="files" ${d.kind === 'files' ? 'checked' : ''}> Files on this tablet</label>
+      <label><input type="radio" name="kind" value="link" ${d.kind === 'link' ? 'checked' : ''}> A web link</label>
+    </div>
+    <div id="kFiles" ${d.kind === 'files' ? '' : 'hidden'}>
+      ${S.media.length ? `<p class="muted small">Pick one or more. They play in the order you pick them.</p>
+        <div class="picks">${S.media.map(m => `<label class="pick"><input type="checkbox" value="${m.id}" ${d.files.includes(m.id) ? 'checked' : ''}><span>${m.type === 'video' ? '🎬' : '🖼'} ${esc(m.name)}</span><em class="ord"></em></label>`).join('')}</div>`
+        : '<p class="muted">Your library is empty. Add videos or photos in the Library tab first.</p>'}
+    </div>
+    <div id="kLink" ${d.kind === 'link' ? '' : 'hidden'}>
+      <label>Web address<input id="fUrl" type="url" value="${esc(d.url)}" placeholder="https://"></label>
+      <label>What is it?<select id="fType">${types.map(([v, t]) => `<option value="${v}" ${d.type === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    </div>
+    <div class="row"><label class="chk" style="margin:0"><input type="checkbox" id="fLoop" ${d.loop ? 'checked' : ''}> Loop</label>
+      <label class="inline" style="margin:0">Seconds per photo <input id="fSec" type="number" min="1" max="600" value="${esc(d.imageSec)}" placeholder="${esc(S.settings.imageSec)}"></label></div>
+    ${hasNFC ? `<label class="chk"><input type="checkbox" id="fWrite"> <span>Also write a link onto the tag, so tapping it opens this app even when it's closed. This replaces anything already stored on the tag.</span></label>` : ''}
+    <div class="row">${existing ? '<button class="danger" id="fDel">Delete</button>' : ''}<span class="grow"></span><button class="ghost" id="fCancel">Cancel</button><button id="fSave">Save</button></div>`);
+
+  let order = d.files.filter(id => S.media.some(m => m.id === id));
+  const updOrd = () => c.querySelectorAll('.pick').forEach(l => { const n = order.indexOf(l.querySelector('input').value); l.querySelector('.ord').textContent = n >= 0 ? n + 1 : ''; });
+  c.querySelectorAll('.pick input').forEach(cb => cb.onchange = () => { order = order.filter(x => x !== cb.value); if (cb.checked) order.push(cb.value); updOrd(); });
+  updOrd();
+  c.querySelectorAll('input[name=kind]').forEach(r => r.onchange = () => { const v = c.querySelector('input[name=kind]:checked').value; c.querySelector('#kFiles').hidden = v !== 'files'; c.querySelector('#kLink').hidden = v !== 'link'; });
+  c.querySelector('#fCancel').onclick = closeModal;
+  const del = c.querySelector('#fDel');
+  if (del) del.onclick = () => { if (del.dataset.sure) { delete S.tags[key]; save('tags'); closeModal(); renderTab(); toast('Tag deleted.'); } else { del.dataset.sure = 1; del.textContent = 'Tap again to delete'; } };
+  c.querySelector('#fSave').onclick = () => {
+    const kind = c.querySelector('input[name=kind]:checked').value;
+    const sec = c.querySelector('#fSec').value;
+    const nd = {label: c.querySelector('#fLabel').value.trim() || 'Untitled', kind, files: kind === 'files' ? order : [],
+      url: kind === 'link' ? c.querySelector('#fUrl').value.trim() : '', type: c.querySelector('#fType').value,
+      loop: c.querySelector('#fLoop').checked, imageSec: sec ? Number(sec) : '', created: d.created || Date.now()};
+    if (kind === 'files' && !nd.files.length) return toast('Pick at least one file.');
+    if (kind === 'link' && !/^https?:\/\//i.test(nd.url)) return toast('Enter a full web address starting with https://');
+    const doWrite = c.querySelector('#fWrite') && c.querySelector('#fWrite').checked;
+    S.tags[key] = nd; save('tags'); closeModal(); renderTab(); toast('Saved.');
+    if (doWrite) writeTagLink(key);
+  };
+}
+
+async function renderLibrary() {
+  const el = $('#tab-library');
+  thumbUrls.forEach(u => URL.revokeObjectURL(u)); thumbUrls = [];
+  let est = ''; try { const e = await navigator.storage.estimate(); est = `Using ${fmt(e.usage)} of about ${fmt(e.quota)} available.`; } catch {}
+  const used = new Set(Object.values(S.tags).flatMap(t => t.files || []));
+  el.innerHTML = `
+    <div class="row"><button data-act="add">+ Add videos or photos</button><span class="muted small">${esc(est)}</span></div>
+    <p class="muted small">Files are copied into this app's storage on the tablet, so they play with no internet. They aren't included in backups, so keep your originals.</p>
+    <div class="list">${S.media.length ? S.media.map(m => `<div class="item"><div class="thumb" data-thumb="${m.id}">${m.type === 'video' ? '🎬' : ''}</div>
+      <div class="grow"><b>${esc(m.name)}</b><div class="muted small">${m.type === 'video' ? 'Video' : 'Photo'} · ${fmt(m.size)}${used.has(m.id) ? ' · used by a tag' : ''}</div></div>
+      <button class="ghost" data-act="play" data-id="${m.id}">Play</button><button class="ghost" data-act="del" data-id="${m.id}">Remove</button></div>`).join('') : '<p class="muted">No files yet.</p>'}</div>`;
+  for (const m of S.media.filter(m => m.type === 'image')) db.get(m.id).then(r => { const t = el.querySelector(`[data-thumb="${m.id}"]`); if (r && t) { const u = URL.createObjectURL(r.blob); thumbUrls.push(u); t.style.backgroundImage = `url("${u}")`; } }).catch(() => {});
+  el.onclick = async e => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const id = b.dataset.id;
+    if (b.dataset.act === 'add') $('#filePick').click();
+    if (b.dataset.act === 'play') { const m = S.media.find(x => x.id === id); $('#manage').hidden = true; launch('', {label: m.name, kind: 'files', files: [id]}, 'local'); }
+    if (b.dataset.act === 'del') {
+      if (used.has(id) && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'In use. Tap again'; return; }
+      await db.del(id).catch(() => {}); S.media = S.media.filter(m => m.id !== id); save('media'); renderLibrary(); toast('Removed.');
+    }
+  };
+}
+
+$('#filePick').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  let n = 0, added = 0;
+  for (const f of files) {
+    const type = f.type.startsWith('video') ? 'video' : f.type.startsWith('image') ? 'image' : VIDEO_RE.test(f.name) ? 'video' : IMAGE_RE.test(f.name) ? 'image' : null;
+    n++;
+    if (!type) { toast(`Skipped ${f.name}: not a video or photo.`); continue; }
+    toast(`Saving ${n} of ${files.length}: ${f.name}`, 120000);
+    const id = uid();
+    try { await db.put({id, blob: f}); S.media.push({id, name: f.name, type, size: f.size, added: Date.now()}); save('media'); added++; }
+    catch (err) { toast(`Couldn't save ${f.name}: ${err.message || 'storage is full'}`, 7000); break; }
+  }
+  if (added) toast(`Added ${added} file${added === 1 ? '' : 's'}.`);
+  if (!$('#manage').hidden && curTab === 'library') renderLibrary();
+};
+
+function renderSettings() {
+  const s = S.settings, el = $('#tab-settings');
+  el.innerHTML = `
+    <h3>Content from your web server</h3>
+    <p class="muted small">Optional. Point this at a JSON file on your server that lists tag IDs and what each one plays. The tablet checks it every 5 minutes, so you can change content without touching the tablet.</p>
+    <label>Content list address<input id="sUrl" type="url" value="${esc(s.manifestUrl)}" placeholder="https://yourserver.com/nfc/content.json"></label>
+    <div class="row"><button class="ghost" id="sCheck">Check now</button><span class="muted small">${esc(remoteStatus())}</span></div>
+    <h3>Playback</h3>
+    <label class="inline">Seconds per photo <input id="sSec" type="number" min="1" value="${esc(s.imageSec)}"></label>
+    <label class="chk"><input type="checkbox" id="sReturn" ${s.returnHome ? 'checked' : ''}> Go back to the start screen when content finishes</label>
+    <label class="chk"><input type="checkbox" id="sFull" ${s.fullscreen ? 'checked' : ''}> Full screen</label>
+    <label class="chk"><input type="checkbox" id="sWake" ${s.wakeLock ? 'checked' : ''}> Keep the screen on while the app is open</label>
+    <label class="chk"><input type="checkbox" id="sShort" ${s.showShortcuts ? 'checked' : ''}> Show a button for each tag on the start screen</label>
+    <h3>Lock</h3>
+    <label>PIN to open this setup screen (leave blank for none)<input id="sPin" type="password" inputmode="numeric" autocomplete="off" value="${esc(s.pin)}"></label>
+    <h3>Backup</h3>
+    <p class="muted small">Saves your tag setup and settings to a file you can load on another tablet. Videos and photos aren't included; add them on the other tablet with the same file names and the tags will find them.</p>
+    <div class="row"><button class="ghost" id="sExport">Export</button><button class="ghost" id="sImport">Import</button></div>
+    <h3>Storage</h3><div class="row"><span class="muted small" id="sPersist">Checking…</span></div>
+    <p class="muted tiny">NFC: ${hasNFC ? 'supported' : 'not supported in this browser'} · App address: ${esc(appUrl())}</p>`;
+  const set = (k, v) => { S.settings[k] = v; save('settings'); };
+  el.querySelector('#sUrl').onchange = e => { set('manifestUrl', e.target.value.trim()); refreshRemote(true); };
+  el.querySelector('#sCheck').onclick = () => { set('manifestUrl', el.querySelector('#sUrl').value.trim()); refreshRemote(true).then(renderSettings); };
+  el.querySelector('#sSec').onchange = e => set('imageSec', Math.max(1, Number(e.target.value) || 8));
+  el.querySelector('#sReturn').onchange = e => set('returnHome', e.target.checked);
+  el.querySelector('#sFull').onchange = e => set('fullscreen', e.target.checked);
+  el.querySelector('#sWake').onchange = e => { set('wakeLock', e.target.checked); if (e.target.checked) keepAwake(); else if (wake) wake.release(); };
+  el.querySelector('#sShort').onchange = e => set('showShortcuts', e.target.checked);
+  el.querySelector('#sPin').onchange = e => set('pin', e.target.value.trim());
+  el.querySelector('#sExport').onclick = exportConfig;
+  el.querySelector('#sImport').onclick = () => $('#jsonPick').click();
+  (async () => {
+    const p = el.querySelector('#sPersist');
+    try {
+      if (await navigator.storage.persisted()) p.textContent = 'Your files are protected from automatic clean-up by Android.';
+      else { p.innerHTML = 'Android may clear stored files if the tablet runs low on space. <button class="ghost" id="sProt">Protect my files</button>';
+        p.querySelector('#sProt').onclick = async () => { const ok = await navigator.storage.persist(); toast(ok ? 'Files protected.' : 'Chrome said no. Installing the app to the home screen usually fixes this.', 6000); renderSettings(); }; }
+    } catch { p.textContent = 'Storage info not available.'; }
+  })();
+}
+
+function exportConfig() {
+  const settings = Object.assign({}, S.settings); delete settings.pin;
+  const blob = new Blob([JSON.stringify({app: 'nfc-launcher', version: 1, exported: new Date().toISOString(), tags: S.tags, media: S.media, settings}, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `nfc-launcher-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$('#jsonPick').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j.tags) throw new Error('not a backup file');
+    const byName = Object.fromEntries(S.media.map(m => [m.name, m.id]));
+    const theirs = Object.fromEntries((j.media || []).map(m => [m.id, m.name]));
+    let n = 0;
+    for (const [k, t] of Object.entries(j.tags)) {
+      if (t.files) t.files = t.files.map(id => S.media.some(m => m.id === id) ? id : (byName[theirs[id]] || id));
+      S.tags[normKey(k)] = t; n++;
+    }
+    const pin = S.settings.pin; Object.assign(S.settings, j.settings || {}); S.settings.pin = pin;
+    save('tags'); save('settings'); refreshRemote(true); renderTab(); toast(`Imported ${n} tag${n === 1 ? '' : 's'}.`);
+  } catch (err) { toast('Import failed: ' + err.message, 6000); }
+};
+
+/* ---------- opened from a tag link (app was closed) ---------- */
+async function handleHash() {
+  const m = location.hash.match(/tag=([^&]+)/); if (!m) return;
+  const k = normKey(decodeURIComponent(m[1]));
+  history.replaceState(null, '', location.pathname + location.search);
+  let hit = findTag({embedded: k, serial: ''});
+  if (!hit && S.settings.manifestUrl) { await refreshRemote(true); hit = findTag({embedded: k, serial: ''}); }
+  if (hit) launch(hit.key, hit.def, hit.from); else toast("That tag isn't set up on this tablet.");
+}
+window.addEventListener('hashchange', handleHash);
+
+/* ---------- start up ---------- */
+(async function init() {
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  renderShortcuts(); keepAwake();
+  if (!hasNFC) setStatus("NFC isn't available here. Open this page in Chrome on an Android tablet, from an https:// address. You can still use the buttons below.");
+  else { try { const p = await navigator.permissions.query({name: 'nfc'}); if (p.state === 'granted') await ensureScan(); } catch {} }
+  handleHash();
+  refreshRemote(true);
+})();
+</script>
+</body>
+</html>

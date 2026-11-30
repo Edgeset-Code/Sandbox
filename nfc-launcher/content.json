@@ -1,0 +1,29 @@
+{
+  "tags": {
+    "04:A1:B2:C3:D4:E5:F6": {
+      "title": "Welcome video",
+      "type": "video",
+      "src": "media/welcome.mp4"
+    },
+    "04:11:22:33:44:55:66": {
+      "title": "Photo slideshow",
+      "loop": true,
+      "imageSec": 6,
+      "items": [
+        { "type": "image", "src": "media/photo1.jpg" },
+        { "type": "image", "src": "media/photo2.jpg" },
+        { "type": "video", "src": "media/clip.mp4" }
+      ]
+    },
+    "04:AA:BB:CC:DD:EE:FF": {
+      "title": "Our website",
+      "type": "page",
+      "src": "https://edgesetsolutions.com"
+    },
+    "04:99:88:77:66:55:44": {
+      "title": "YouTube clip",
+      "type": "youtube",
+      "src": "https://www.youtube.com/watch?v=VIDEO_ID"
+    }
+  }
+}
